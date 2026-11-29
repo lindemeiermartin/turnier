@@ -514,6 +514,73 @@ body.mview{--ink:#1B1B2F;--pu:#5F227B;--lav:#F1E8F8;--org:#FF8A2B;--yel:#FFD43B;
   #print .lp-feat{margin-top:8mm;display:flex;justify-content:center;gap:4mm;flex-wrap:wrap}
   #print .lp-feat span{font-family:'Bangers',cursive;font-size:15pt;letter-spacing:.5pt;background:#5F227B;color:#fff;border:.8mm solid #1B1B2F;padding:.5mm 4mm;transform:skew(-9deg);display:inline-block}
 }
+
+/* ---------- Mannschaftspläne im Comic-Stil (Druck) ---------- */
+@media print{
+  #print .csheet{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box;min-height:262mm;border:2mm solid #1B1B2F;border-radius:7mm;padding:8mm 10mm 9mm;
+    background-color:#F7F2FB;background-image:radial-gradient(rgba(95,34,123,.18) 1.1px,transparent 1.6px);background-size:4mm 4mm;
+    font-family:'Baloo 2',sans-serif;font-weight:700;color:#1B1B2F;text-align:center}
+  #print .cs-logos{display:flex;justify-content:center;align-items:center;gap:10mm}
+  #print .cs-logos img{height:15mm;max-width:45mm;object-fit:contain}
+  #print .cs-kicker{display:inline-block;margin-top:5mm;font-family:'Bangers',cursive;font-weight:400;font-size:15pt;letter-spacing:1pt;color:#fff;background:#5F227B;border:.7mm solid #1B1B2F;padding:.3mm 5mm;transform:skew(-9deg);box-shadow:1mm 1mm 0 #1B1B2F}
+  #print .cs-team{font-family:'Bangers',cursive;font-weight:400;font-size:40pt;line-height:1.05;margin-top:3mm;color:#fff;-webkit-text-stroke:1.6pt #1B1B2F;paint-order:stroke fill;text-shadow:3pt 3pt 0 #1B1B2F;transform:rotate(-1.5deg)}
+  #print .cs-sub{display:inline-block;margin-top:3mm;background:#fff;border:.7mm solid #1B1B2F;border-radius:99px;padding:.6mm 6mm;font-size:10.5pt;box-shadow:1mm 1mm 0 #1B1B2F}
+  #print .cs-panel{position:relative;margin-top:9mm;background:#fff;border:.8mm solid #1B1B2F;border-radius:5mm;box-shadow:1.5mm 1.5mm 0 #1B1B2F;padding:7mm 4mm 3mm;text-align:left;break-inside:avoid}
+  #print .cs-panel h2{position:absolute;top:-5mm;left:5mm;margin:0;font-family:'Bangers',cursive;font-weight:400;font-size:16pt;letter-spacing:.8pt;text-transform:uppercase;color:#fff;background:#5F227B;border:.7mm solid #1B1B2F;padding:.2mm 4mm;transform:skew(-9deg);box-shadow:1mm 1mm 0 #1B1B2F}
+  #print .cs-panel h2 small{font-family:'Baloo 2',sans-serif;font-weight:800;font-size:9.5pt;color:#FFD43B;letter-spacing:0;text-transform:none;margin-left:2mm}
+  #print .cs-panel table{width:100%;border-collapse:collapse;margin:0}
+  #print .cs-panel th{background:none;border:0;border-bottom:.6mm solid #1B1B2F;font-family:'Bangers',cursive;font-weight:400;font-size:11pt;letter-spacing:.6pt;color:#5F227B;text-align:left;padding:1mm 2mm;text-transform:uppercase}
+  #print .cs-panel td{border:0;border-bottom:.35mm dashed #CDB8DD;padding:1.6mm 2mm;vertical-align:middle;font-size:11pt}
+  #print .cs-panel tbody tr:nth-child(odd) td{background:#FAF6FD}
+  #print .cs-panel tbody tr:last-child td{border-bottom:0}
+  #print .cs-time{font-family:'Bangers',cursive;font-weight:400;font-size:17pt;letter-spacing:.6pt;color:#5F227B;white-space:nowrap}
+  #print .cs-court{white-space:nowrap}
+  #print .cs-court small{display:block;font-size:8pt;color:#8a7896;font-weight:700}
+  #print .cs-pill{display:inline-block;font-family:'Bangers',cursive;font-weight:400;font-size:10pt;letter-spacing:.5pt;border:.5mm solid #1B1B2F;border-radius:1.2mm;padding:0 2.2mm;transform:skew(-9deg);background:#5F227B;color:#fff;white-space:nowrap}
+  #print .cs-pill.grp-A{background:#FFD43B;color:#1B1B2F}#print .cs-pill.grp-C{background:#FF8A2B;color:#1B1B2F}#print .cs-pill.ko{background:#1B1B2F;color:#FFD43B}
+  #print .cs-cond{font-size:8.5pt;color:#5F227B;margin-top:.8mm}
+  #print .cs-opp{font-weight:800;font-size:12pt}
+  #print .cs-opp.ph{color:#8a7896;font-style:italic;font-weight:700}
+  #print .cs-res{white-space:nowrap;text-align:center}
+  #print .cs-res b{font-family:'Bangers',cursive;font-weight:400;font-size:16pt;letter-spacing:.6pt}
+  #print .cs-res b.cs-win{color:#5F227B}
+  #print .rbox{display:inline-block;width:10mm;height:7mm;border:.6mm solid #1B1B2F;border-radius:1.5mm;background:#fff;vertical-align:middle}
+  #print .cs-res i{font-style:normal;font-family:'Bangers',cursive;font-size:14pt;margin:0 1.2mm;vertical-align:middle}
+  #print .cs-note{font-size:9.5pt;color:#5F227B;margin:2mm 2mm 0}
+  #print .cs-foot{margin-top:9mm;display:flex;gap:6mm;align-items:center;text-align:left}
+  #print .cs-tips{flex:1;background:#FFF1B8;border:.7mm solid #1B1B2F;border-radius:4mm;padding:3mm 5mm;font-size:10.5pt;box-shadow:1.2mm 1.2mm 0 #1B1B2F}
+  #print .cs-tips b{display:block;font-family:'Bangers',cursive;font-weight:400;font-size:14pt;letter-spacing:.6pt;color:#5F227B}
+  #print .cs-qr{background:#fff;border:.7mm solid #1B1B2F;border-radius:4mm;padding:2mm;text-align:center;box-shadow:1.2mm 1.2mm 0 #1B1B2F;transform:rotate(1.5deg)}
+  #print .cs-qrcap{font-family:'Bangers',cursive;font-size:10pt;letter-spacing:.5pt;color:#fff;background:#5F227B;border:.5mm solid #1B1B2F;padding:0 2mm;display:inline-block;transform:skew(-9deg);margin-bottom:1mm}
+  #print .cs-qr svg{display:block;width:30mm;height:30mm}
+}
+
+@media print{
+  #print .csheet{padding:6mm 9mm 7mm;min-height:0}
+  #print .cs-panel{break-inside:auto;margin-top:7mm;padding:6mm 3mm 2mm}
+  #print .cs-logos img{height:12mm}
+  #print .cs-kicker{margin-top:3mm;font-size:13pt}
+  #print .cs-team{font-size:34pt;margin-top:2mm}
+  #print .cs-sub{margin-top:2mm;font-size:10pt}
+  #print .cs-panel td{padding:1mm 2mm;font-size:10.5pt}
+  #print .cs-time{font-size:14pt}
+  #print .cs-res b{font-size:14pt}
+  #print .rbox{width:9mm;height:6mm}
+  #print .cs-cond{display:inline;margin:0 0 0 1.5mm;font-size:8pt}
+  #print .cs-court small{display:inline;margin-left:1mm}
+  #print .cs-foot{margin-top:7mm}
+  #print .cs-qr svg{width:24mm;height:24mm}
+}
+
+@media print{
+  #print .cs-panel{margin-top:6mm}
+  #print .cs-foot{margin-top:5mm}
+  #print .cs-qr svg{width:21mm;height:21mm}
+  #print .cs-tips{padding:2mm 4mm;font-size:9.5pt}
+  #print .cs-tips b{font-size:12.5pt}
+  #print .cs-opp{white-space:nowrap}
+  #print .cs-pill{font-size:9.5pt}
+}
 </style>
 </head>
 <body>
@@ -1469,32 +1536,48 @@ function teamSheet(id) {
   });
   const sortG = (a, b) => a.g.slot - b.g.slot;
   own.sort(sortG); cond.sort(sortG);
+  const res = x => {
+    if (!isFin(x.g)) return '<span class="rbox"></span><i>:</i><span class="rbox"></span>';
+    const a = x.home ? x.g.sh : x.g.sa, b = x.home ? x.g.sa : x.g.sh, w = winnerOf(S, x.g);
+    return `<b class="${w === id ? 'cs-win' : ''}">${a} : ${b}</b>`;
+  };
   const row = (x, extra) => {
     const s = S.slots[x.g.slot], opp = side(S, x.home ? x.g.away : x.g.home);
-    const res = isFin(x.g) ? (x.home ? x.g.sh + ' : ' + x.g.sa : x.g.sa + ' : ' + x.g.sh) : '____ : ____';
-    return `<tr><td>${x.g.slot + 1}</td><td><b>${hhmm(s.start)}</b></td><td>${esc(courtName(x.g.court))}</td><td>${esc(x.g.label)}</td>${extra != null ? `<td>${esc(extra)}</td>` : ''}<td><b>${esc(opp.name)}</b></td><td class="res">${res}</td></tr>`;
+    return `<tr><td class="cs-time">${hhmm(s.start)}</td><td class="cs-court">${esc(courtName(x.g.court))}<small>Runde ${x.g.slot + 1}</small></td>
+      <td><span class="cs-pill ${x.g.phase === 'ko' ? 'ko' : 'grp-' + x.g.group}">${esc(x.g.label)}</span>${extra != null ? `<div class="cs-cond">${esc(extra)}</div>` : ''}</td>
+      <td class="cs-opp${opp.ph ? ' ph' : ''}">${esc(opp.name)}</td><td class="cs-res">${res(x)}</td></tr>`;
   };
-  const logos = (S.logos || []).length ? `<div class="plogos">${S.logos.map(l => `<img src="${l}" alt="">`).join('')}</div><div class="bar"></div>` : '';
+  const head = '<thead><tr><th>Zeit</th><th>Feld</th><th>Spiel</th><th>Gegner</th><th>Ergebnis</th></tr></thead>';
+  const logos = (S.logos || []).map(l => `<img src="${l}" alt="">`).join('');
   const ko = S.slots.find(s => s.phase === 'ko');
   const dur = S.slots[0] ? S.slots[0].dur : 0;
-  return `<section class="tsheet">${logos}
-    <h1>${esc(t.name)}</h1>
-    <div class="sub">${esc(S.name)}${teamGroupLabel(id) ? ' · ' + teamGroupLabel(id) : ''} · Spieldauer ${dur} min${ko && ko.dur !== dur ? ' (Finalrunde ' + ko.dur + ' min)' : ''}</div>
-    <h2>Deine Spiele</h2>
-    <table><thead><tr><th>Rd.</th><th>Zeit</th><th>Feld</th><th>Spiel</th><th>Gegner</th><th>Ergebnis</th></tr></thead>
-    <tbody>${own.map(x => row(x)).join('') || '<tr><td colspan="6">Keine Spiele</td></tr>'}</tbody></table>
-    ${cond.length ? `<h2>Finalrunde – hängt von eurer Platzierung ab</h2>
-    <table><thead><tr><th>Rd.</th><th>Zeit</th><th>Feld</th><th>Spiel</th><th>Ihr spielt …</th><th>Gegner</th><th>Ergebnis</th></tr></thead>
-    <tbody>${cond.map(x => row(x, x.c)).join('')}</tbody></table>
-    ${ko ? `<div class="note">Die Finalrunde beginnt um ${hhmm(ko.start)} Uhr. Welche dieser Spiele ihr bestreitet, ergibt sich aus eurer Platzierung in der Gruppe.</div>` : ''}` : ''}
-    <div class="note">Bitte rechtzeitig vor jedem Spiel am Feld sein. Aktuelle Ergebnisse und Tabellen stehen auf dem Bildschirm in der Halle.</div>
+  const link = typeof liveLink === 'function' && S.live && S.live.enabled ? liveLink() : '';
+  return `<section class="tsheet csheet">
+    ${logos ? `<div class="cs-logos">${logos}</div>` : ''}
+    <div class="cs-kicker">MANNSCHAFTSPLAN</div>
+    <div class="cs-team">${esc(t.name)}</div>
+    <div class="cs-sub">${esc(S.name)}${teamGroupLabel(id) ? ' · ' + teamGroupLabel(id) : ''} · Spieldauer ${dur} min${ko && ko.dur !== dur ? ' (' + koName() + ' ' + ko.dur + ' min)' : ''}</div>
+    <div class="cs-panel"><h2>Deine Spiele</h2>
+      <table>${head}<tbody>${own.map(x => row(x)).join('') || '<tr><td colspan="5">Keine Spiele</td></tr>'}</tbody></table></div>
+    ${cond.length ? `<div class="cs-panel"><h2>${koName()} <small>je nach Platzierung</small></h2>
+      <table>${head}<tbody>${cond.map(x => row(x, x.c)).join('')}</tbody></table>
+      ${ko ? `<div class="cs-note">Die ${koName()} beginnt um ${hhmm(ko.start)} Uhr. Welche Spiele ihr bestreitet, ergibt sich aus eurer Platzierung.</div>` : ''}</div>` : ''}
+    <div class="cs-foot">
+      <div class="cs-tips"><b>Bitte rechtzeitig vor jedem Spiel am Feld sein!</b>Aktuelle Ergebnisse und Tabellen stehen auf dem großen Bildschirm in der Halle${link ? ' und live auf dem Handy' : ''}.</div>
+      ${link ? `<div class="cs-qr"><div class="cs-qrcap">LIVE AUFS HANDY</div>${qrSvg(link, 4)}</div>` : ''}
+    </div>
   </section>`;
+}
+// Druck erst starten, wenn die eingebetteten Comic-Schriften geladen sind (sonst bleiben Texte leer)
+function printWithFonts() {
+  const fl = ["400 40px 'Bangers'", "700 20px 'Baloo 2'", "800 20px 'Baloo 2'"].map(f => document.fonts ? document.fonts.load(f) : Promise.resolve());
+  Promise.all(fl).catch(() => {}).then(() => (document.fonts ? document.fonts.ready : null)).then(() => setTimeout(() => window.print(), 150));
 }
 function printTeams(which) {
   if (!S.slots.length) { toast('Noch kein Spielplan.'); return; }
   const ids = which && which !== 'all' ? [which] : S.teams.map(t => t.id);
   $('#print').innerHTML = ids.map(teamSheet).join('');
-  setTimeout(() => window.print(), 50);
+  printWithFonts();
 }
 function printPlan() {
   if (!S.slots.length) { toast('Noch kein Spielplan.'); return; }
