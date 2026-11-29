@@ -607,6 +607,7 @@ const DEFAULT_LOGOS = ['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAmQAAAEsCA
 const IS_DISPLAY = /^#anzeige/.test(location.hash);
 const IS_KG = /^#kg=/.test(location.hash);
 const IS_LIVE = /^#live=/.test(location.hash);
+const IS_REMOTE = /^#beamer=/.test(location.hash);
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -670,7 +671,7 @@ let S = load();
 let bc = null; try { bc = new BroadcastChannel('bbturnier'); } catch (e) {}
 let displayWin = null;
 function save() {
-  if (IS_DISPLAY || IS_KG || IS_LIVE) return;
+  if (IS_DISPLAY || IS_KG || IS_LIVE || IS_REMOTE) return;
   S.updated = Date.now();
   const json = JSON.stringify(S);
   try { localStorage.setItem(LS_KEY, json); } catch (e) {}
@@ -1664,6 +1665,7 @@ function bindAdmin() {
       case 'kgPrint': kgPrint(); break;
       case 'livePrint': livePrint(); break;
       case 'liveCopy': { const l = liveLink(); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => toast('Link kopiert.')).catch(() => toast(l)); break; }
+      case 'beamerCopy': { const l = beamerLink(); (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => toast('Link kopiert.')).catch(() => toast(l)); break; }
       case 'liveNewKey':
         if (!confirm('Neuer Live-Link: Der bisherige Link und alle gedruckten QR-Codes funktionieren dann nicht mehr. Fortfahren?')) break;
         liveEnsureKeys(true).then(ok => { if (ok) { renderAll(); livePublish(); toast('Neuer Live-Link erzeugt.'); } }); break;
@@ -2304,6 +2306,7 @@ function liveLink() {
   if (kgBase(S.kg.server) !== 'https://ntfy.sh') h += '&s=' + encodeURIComponent(kgBase(S.kg.server));
   return b + h;
 }
+function beamerLink() { const l = liveLink(); return l ? l.replace('#live=', '#beamer=') : ''; }
 function livePayload() {
   const gi = {}, ti = {};
   S.games.forEach((g, i) => gi[g.id] = i); S.teams.forEach((t, i) => ti[t.id] = i);
@@ -2313,7 +2316,7 @@ function livePayload() {
     tm: S.teams.map(t => [t.name, t.group]), c: S.settings.courtNames.slice(0, Math.max(1, +S.settings.courts || 2)),
     sl: S.slots.map(s => [s.start, s.dur, s.phase === 'ko' ? 1 : 0]), mb: +S.settings.midBreak || 0,
     gm: S.games.map(g => [g.slot, g.court, g.label, enc(g.home), enc(g.away), g.sh, g.sa, g.done ? 1 : 0, g.winner || 0, g.group || 0, g.place || 0]),
-    cu: S.current, ck: [S.clock.phase, S.clock.endsAt, S.clock.remaining]
+    cu: S.current, ck: [S.clock.phase, S.clock.endsAt, S.clock.remaining], r: S.showRules ? 1 : 0, qb: S.live.beamer ? 1 : 0
   };
 }
 // Sendet höchstens alle 30 s, bei Rundenwechsel und Uhr-Start/-Stopp nach wenigen Sekunden (Anfragelimit von ntfy.sh)
@@ -2321,7 +2324,7 @@ function livePublish() {
   if (!S.live || !S.live.enabled || !S.live.priv || !S.slots.length) return;
   const p = livePayload(), key = JSON.stringify(p);
   if (key === LV.last) return;
-  const core = JSON.stringify([p.cu, p.ck[0], p.ck[1], p.sl.length]);
+  const core = JSON.stringify([p.cu, p.ck[0], p.ck[1], p.sl.length, p.r]);
   const urgent = core !== LV.lastCore;
   const wait = Math.max(1200, LV.lastSent + (urgent ? 4000 : 30000) - Date.now());
   if (LV.timer && !urgent) return;               // es ist schon ein Versand geplant, der den neuesten Stand nimmt
@@ -2342,7 +2345,7 @@ async function liveSend() {
     if (body.length > 4000) { LV.err = 'Turnier zu groß für die Live-Seite'; liveStatusUI(); return; }
     const r = await fetch(`${kgBase(S.kg.server)}/${S.live.channel}`, { method: 'POST', body });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    LV.last = key; LV.lastCore = JSON.stringify([p.cu, p.ck[0], p.ck[1], p.sl.length]); LV.lastSent = Date.now(); LV.err = '';
+    LV.last = key; LV.lastCore = JSON.stringify([p.cu, p.ck[0], p.ck[1], p.sl.length, p.r]); LV.lastSent = Date.now(); LV.err = '';
   } catch (e) {
     LV.err = 'Senden fehlgeschlagen – neuer Versuch in 30 s';
     clearTimeout(LV.timer); LV.timer = setTimeout(liveSend, 30000);
@@ -2365,6 +2368,10 @@ function liveCardHtml() {
     ${l.enabled ? (link ? `<div class="kgqrs"><div class="kgqr">${qrSvg(link, 5)}<div class="kglink">${esc(link)}</div>
         <div class="row" style="justify-content:center"><button class="btn sm" data-act="liveCopy">Link kopieren</button><button class="btn primary" data-act="livePrint">QR-Aushang drucken</button></div></div></div>`
       : '<p class="warn">Für den QR-Code fehlt noch die Adresse der Seite bei GitHub Pages (Feld oben links).</p>') : ''}
+    ${l.enabled && link ? `<h3 style="margin:1rem 0 .3rem">Zuschauer-Bildschirm auf weiterem Gerät</h3>
+      <p class="hint">Zum Beispiel ein iPad am zweiten Beamer oder ein Fernseher mit Browser. QR-Code mit dem Gerät scannen, Seite öffnet sich als Zuschauer-Bildschirm. Kein Kabel und kein zweites Fenster nötig, nur mobiles Internet.</p>
+      <div class="kgqrs"><div class="kgqr">${qrSvg(beamerLink(), 4)}<div class="kglink">${esc(beamerLink())}</div>
+        <div class="row" style="justify-content:center"><button class="btn sm" data-act="beamerCopy">Link kopieren</button></div></div></div>` : ''}
     <p class="hint">Die Handys bekommen den Stand innerhalb weniger Sekunden nach Rundenwechsel und Uhr-Start, Ergebnisse und Zwischenstände spätestens nach 30 Sekunden. Alle Daten sind signiert, gefälschte Meldungen zeigen die Handys nicht an.</p>
     <details><summary class="hint" style="cursor:pointer">Erweitert</summary>
       <div class="row"><button class="btn sm" data-act="liveNewKey">Neuen Live-Link erzeugen</button></div>
@@ -2396,6 +2403,49 @@ function liveQrBox() {
   return `<div class="d-qrbox"><div class="d-qrcap">LIVE AUFS HANDY</div>${qrSvg(link, 4)}</div>`;
 }
 
+/* ---------------- Zuschauer-Bildschirm auf weiterem Gerät ---------------- */
+async function remoteDisplayInit() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const ch = p.get('beamer') || '', srv = p.get('s') || 'https://ntfy.sh', pub = p.get('k') || '';
+  S = defaultState(); S.slots = [];
+  document.body.className = 'display'; document.title = 'Anzeige – Turnier';
+  const msg = t => { $('#app').innerHTML = `<div class="d-empty"><h1>${esc(S.name)}</h1><p>${t}</p></div>`; };
+  if (!ch || !pub) { msg('Ungültiger Link. Bitte den QR-Code erneut scannen.'); return; }
+  let key; try { key = await crypto.subtle.importKey('raw', unb64u(pub), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); }
+  catch (e) { msg('Dieser Browser kann die Daten nicht prüfen. Bitte Safari oder Chrome in aktueller Version verwenden.'); return; }
+  msg('Verbinde mit der Turnierleitung …');
+  let last = 0, sig = '';
+  const es = new EventSource(`${kgBase(srv)}/${ch}/sse?since=latest`);
+  es.onmessage = async e => {
+    let o; try { o = JSON.parse(e.data); } catch (x) { return; }
+    if (o.event && o.event !== 'message') return;
+    const m = String(o.message || ''), i = m.indexOf('.'); if (i < 1) return;
+    const d = m.slice(i + 1); let ok = false;
+    try { ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, unb64u(m.slice(0, i)), new TextEncoder().encode(d)); } catch (x) {}
+    if (!ok) return;
+    let data; try { data = JSON.parse(d); } catch (x) { return; }
+    if (!data || data.v !== 1 || (data.t || 0) <= last) return;
+    last = data.t;
+    S = decodeLive(data);
+    S.live = Object.assign(liveDefaults(), { enabled: true, beamer: data.qb !== 0, channel: ch, pub });
+    S.kg.server = srv;
+    document.title = 'Anzeige – ' + S.name;
+    renderDisplay();
+  };
+  // Hinweis, falls länger keine Daten kommen
+  setTimeout(() => { if (!last) msg('Warte auf Daten der Turnierleitung … Ist die Live-Seite in der Verwaltung eingeschaltet?'); }, 15000);
+  document.addEventListener('click', e => {
+    if (e.target.id !== 'fsBtn') return;
+    const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (f) { try { const r = f.call(el); if (r && r.catch) r.catch(() => {}); } catch (x) {} }
+  });
+  document.addEventListener('fullscreenchange', () => S.slots.length && renderDisplay());
+  document.addEventListener('webkitfullscreenchange', () => S.slots.length && renderDisplay());
+  const wake = () => { try { if ('wakeLock' in navigator) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {} };
+  wake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  setInterval(displayTick, 100);
+}
+
 /* ---------------- Handy-Ansicht ---------------- */
 const MV = { srv: 'https://ntfy.sh', ch: '', key: null, last: 0, ok: false, bad: false, tab: 'now', team: '', scrolled: false };
 const MV_KEY = 'bbturnier-live-view';
@@ -2411,7 +2461,7 @@ function decodeLive(d) {
     slots: d.sl.map(x => ({ start: x[0], dur: x[1], phase: x[2] ? 'ko' : 'group' })),
     games: d.gm.map((a, i) => ({ id: gid(i), slot: a[0], court: a[1], label: a[2], home: dec(a[3]), away: dec(a[4]), sh: a[5], sa: a[6],
       done: !!a[7], winner: a[8] || null, group: a[9] || null, place: a[10] || null, phase: d.sl[a[0]] && d.sl[a[0]][2] ? 'ko' : 'group' })),
-    current: d.cu, clock: { phase: d.ck[0], endsAt: d.ck[1], remaining: d.ck[2], musicFired: false }, updated: d.t
+    current: d.cu, clock: { phase: d.ck[0], endsAt: d.ck[1], remaining: d.ck[2], musicFired: false }, showRules: !!d.r, updated: d.t
   });
 }
 async function liveViewInit() {
@@ -2557,6 +2607,7 @@ function mvRender() {
 }
 
 if (IS_LIVE) { liveViewInit(); }
+else if (IS_REMOTE) { remoteDisplayInit(); }
 else if (IS_KG) { kgInit(); }
 else if (IS_DISPLAY) { bindDisplay(); renderDisplay(); }
 else {
