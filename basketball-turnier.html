@@ -185,6 +185,7 @@ body.display{background:radial-gradient(ellipse at top,#3a1550 0%,#1d0a29 55%,#1
 .d-time.ended{color:#ff6b6b}
 .d-time.co{color:#d4d6d7}
 @keyframes pulse{50%{opacity:.6}}
+.d-cap{font-size:2vh;text-transform:uppercase;letter-spacing:.15em;color:#c3b7cc;line-height:1.1}
 .d-state{font-size:2.2vh;text-transform:uppercase;letter-spacing:.15em;color:#c3b7cc;margin-top:.5vh}
 .d-main{flex:1;overflow:hidden;display:grid;grid-template-columns:1.15fr 1fr;gap:2.4vw;min-height:0}
 .d-col{display:flex;flex-direction:column;gap:2vh;min-height:0;overflow:hidden}
@@ -348,6 +349,7 @@ body.display .d-time{font-family:'Bangers',cursive;font-weight:400;font-size:15v
 body.display .d-time.last{color:var(--org);-webkit-text-stroke:.25vh var(--ink);paint-order:stroke fill}
 body.display .d-time.ended{color:#D7263D}
 body.display .d-time.co{color:var(--pu)}
+body.display .d-cap{font-family:'Bangers',cursive;font-size:2.6vh;letter-spacing:.3vh;color:var(--ink);background:var(--yel,#ffd23f);border:.3vh solid var(--ink);border-radius:1vh;display:inline-block;padding:.1vh 1.2vh;margin-top:.4vh;transform:rotate(-2deg)}
 body.display .d-state{font-family:'Bangers',cursive;font-weight:400;font-size:2.8vh;letter-spacing:.25vh;color:var(--pu);margin-top:0}
 body.display .d-col{gap:2.8vh;padding:2vh 1vh 1vh 0}
 body.display .d-sec{position:relative;background:#fff;border:.4vh solid var(--ink);border-radius:2vh;box-shadow:.7vh .7vh 0 var(--ink);padding:3.4vh 1.2vw 1.2vh}
@@ -458,6 +460,7 @@ body.mview{--ink:#1B1B2F;--pu:#5F227B;--lav:#F1E8F8;--org:#FF8A2B;--yel:#FFD43B;
 .mv-round{display:inline-block;background:var(--pu);color:#fff;border:2.5px solid var(--ink);border-radius:99px;padding:1px 14px;font-size:14px;font-weight:800;box-shadow:2px 2px 0 var(--ink)}
 .mv-time{font-family:'Bangers',cursive;font-size:76px;line-height:1;letter-spacing:2px;margin-top:6px;font-variant-numeric:tabular-nums}
 .mv-time.last{color:var(--org);-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill}.mv-time.ended{color:#D7263D}.mv-time.co{color:var(--pu)}
+.mv-cap{display:inline-block;font-family:'Bangers',cursive;font-size:16px;letter-spacing:1px;background:#ffd23f;border:2px solid var(--ink);border-radius:7px;padding:0 8px;margin-top:6px;transform:rotate(-2deg)}
 .mv-clab{font-family:'Bangers',cursive;font-size:17px;letter-spacing:1px;color:var(--pu)}
 .mv-game{background:var(--lav);border:2.5px solid var(--ink);border-radius:12px;padding:6px 10px 7px;margin-bottom:9px;position:relative}
 .mv-game:last-child{margin-bottom:0}
@@ -1904,7 +1907,7 @@ function renderRulesView(app) {
   app.innerHTML = `<div class="rules-view"><img id="rulesImg" class="rules-img" alt="Regelplakat">
     <div class="rules-side">
       <div><div class="d-title">${esc(S.name)}</div>${cur ? `<div class="d-round">Runde ${S.current + 1} von ${S.slots.length} · ${cur.phase === 'ko' ? koName() : 'Gruppenphase'}</div>` : ''}</div>
-      <div style="display:flex;gap:1.6vw;align-items:stretch">${liveQrBox()}<div class="d-clockbox" style="flex:1"><div class="d-time" id="dTime">0:00</div><div class="d-state" id="dState"></div></div></div>
+      <div style="display:flex;gap:1.6vw;align-items:stretch">${liveQrBox()}<div class="d-clockbox" style="flex:1"><div class="d-cap" id="dCap">Restspielzeit</div><div class="d-time" id="dTime">0:00</div><div class="d-state" id="dState"></div></div></div>
       ${gs.length ? `<section class="d-sec"><h3>Jetzt</h3>${gs.map(g => dCard(g, 'small')).join('')}</section>` : ''}
       <div style="flex:1"></div>${dFoot()}
     </div></div>${fsBtn()}`;
@@ -1921,7 +1924,7 @@ function renderDisplay() {
   const lg = dFoot();
   const head = `<div class="d-head${liveQrBox() ? ' wqr' : ''}"><div class="d-brand"><div><div class="d-title">${esc(S.name)}</div>
       <div class="d-round">${rank ? 'Turnier beendet' : `Runde ${cur + 1} von ${S.slots.length} · ${s.phase === 'ko' ? koName() : 'Gruppenphase'} · ${hhmm(s.start)} Uhr`}</div></div></div>
-      ${liveQrBox()}<div class="d-clockbox"><div class="d-time" id="dTime">0:00</div><div class="d-state" id="dState"></div></div></div>`;
+      ${liveQrBox()}<div class="d-clockbox"><div class="d-cap" id="dCap">Restspielzeit</div><div class="d-time" id="dTime">0:00</div><div class="d-state" id="dState"></div></div></div>`;
   if (rank) {
     app.innerHTML = `<div class="disp">${head.replace(/<div class="d-clockbox">[\s\S]*<\/div><\/div>$/, '</div>')}<div class="d-final"><h2>Endstand</h2><ol class="d-rank">${rank.map(r => `<li class="m${r.p}"><b>${r.p}.</b>${esc(teamName(S, r.id))}</li>`).join('')}</ol></div>${lg}</div>${fsBtn()}`;
     displayTick(); return;
@@ -1949,7 +1952,8 @@ function displayTick() {
   const c = S.clock, r = rem();
   t.textContent = fmtClock(r);
   t.className = 'd-time' + (c.phase === 'changeover' ? ' co' : c.phase === 'ended' ? ' ended' : (c.phase === 'running' && r <= 60000) ? ' last' : '');
-  const lab = { idle: 'gleich geht’s los', running: c.phase === 'running' && r <= 60000 ? 'letzte Minute' : 'Spielzeit', paused: 'Unterbrechung', ended: 'Spielende', changeover: 'Wechsel – nächste Spiele' }[c.phase] || '';
+  const cap = $('#dCap'); if (cap) cap.textContent = c.phase === 'changeover' ? 'Wechselzeit' : 'Restspielzeit';
+  const lab = { idle: 'gleich geht’s los', running: r <= 60000 ? 'letzte Minute' : 'noch zu spielen', paused: 'Unterbrechung', ended: 'Spielende', changeover: 'bis zu den nächsten Spielen' }[c.phase] || '';
   $('#dState').textContent = lab;
 }
 function bindDisplay() {
@@ -2554,7 +2558,8 @@ function mvTick() {
   el.textContent = fmtClock(r);
   el.className = 'mv-time' + (c.phase === 'changeover' ? ' co' : c.phase === 'ended' ? ' ended' : (c.phase === 'running' && r <= 60000) ? ' last' : '');
   const l = $('#mvClockLab');
-  if (l) l.textContent = { idle: 'gleich geht’s los', running: r <= 60000 ? 'letzte Minute' : 'Spielzeit', paused: 'Unterbrechung', ended: 'Spielende', changeover: 'Wechsel' }[c.phase] || '';
+  const cap = $('#mvCap'); if (cap) cap.textContent = c.phase === 'changeover' ? 'Wechselzeit' : 'Restspielzeit';
+  if (l) l.textContent = { idle: 'gleich geht’s los', running: r <= 60000 ? 'letzte Minute' : 'noch zu spielen', paused: 'Unterbrechung', ended: 'Spielende', changeover: 'bis zu den nächsten Spielen' }[c.phase] || '';
 }
 function mvGame(g, opts = {}) {
   const h = side(S, g.home), a = side(S, g.away), fin = isFin(g), w = winnerOf(S, g), has = g.sh != null || g.sa != null;
@@ -2591,7 +2596,7 @@ function mvRender() {
     const recent = S.games.filter(g => isFin(g) && g.slot < cur).sort((a, b) => b.slot - a.slot || a.court - b.court).slice(0, 4);
     body = `${rank ? mvRank(rank) : ''}
       <section class="mv-clock"><div class="mv-round">${rank ? 'Turnier beendet' : `Runde ${cur + 1} von ${S.slots.length} · ${s.phase === 'ko' ? koName() : 'Gruppenphase'} · ${hhmm(s.start)} Uhr`}</div>
-        ${rank ? '' : '<div class="mv-time" id="mvTime">0:00</div><div class="mv-clab" id="mvClockLab"></div>'}</section>
+        ${rank ? '' : '<div class="mv-cap" id="mvCap">Restspielzeit</div><div class="mv-time" id="mvTime">0:00</div><div class="mv-clab" id="mvClockLab"></div>'}</section>
       ${rank ? '' : `<section class="mv-sec"><h3>Jetzt</h3>${gamesIn(cur).map(g => mvGame(g, { now: true, team: MV.team })).join('')}</section>`}
       ${!rank && next ? `<section class="mv-sec"><h3>Als Nächstes <small>${hhmm(next.start)} Uhr</small></h3>${gamesIn(cur + 1).map(g => mvGame(g, { team: MV.team })).join('')}</section>` : ''}
       ${recent.length ? `<section class="mv-sec"><h3>Letzte Ergebnisse</h3>${recent.map(g => mvGame(g, { team: MV.team })).join('')}</section>` : ''}`;
