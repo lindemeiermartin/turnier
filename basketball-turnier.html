@@ -557,6 +557,43 @@ body.mview{--ink:#1B1B2F;--pu:#5F227B;--lav:#F1E8F8;--org:#FF8A2B;--yel:#FFD43B;
   #print .cs-foot{margin-top:9mm;display:flex;gap:6mm;align-items:center;text-align:left}
   #print .cs-tips{flex:1;background:#FFF1B8;border:.7mm solid #1B1B2F;border-radius:4mm;padding:3mm 5mm;font-size:10.5pt;box-shadow:1.2mm 1.2mm 0 #1B1B2F}
   #print .cs-tips b{display:block;font-family:'Bangers',cursive;font-weight:400;font-size:14pt;letter-spacing:.6pt;color:#5F227B}
+  #print .cplan{min-height:0;position:relative;padding:5mm 8mm 5mm}
+  #print .cplan .cs-logos img{height:11mm}
+  #print .cplan .cs-kicker{margin-top:3mm;font-size:13pt}
+  #print .cp-title{font-size:22pt;margin-top:1.5mm}
+  #print .cplan .cs-sub{font-size:9.5pt;margin-top:2mm}
+  #print .cp-groups{display:flex;flex-direction:column;align-items:center;gap:1.5mm;margin-top:3mm}
+  #print .cp-grp{background:#fff;border:.5mm solid #1B1B2F;border-radius:2.5mm;box-shadow:.8mm .8mm 0 #1B1B2F;padding:.8mm 3mm;font-size:9.5pt;line-height:1.3}
+  #print .cp-grp .cs-pill{font-size:8.5pt;margin-right:1mm}
+  #print .cp-panel{margin-top:7mm;padding:5mm 3mm 1.5mm}
+  #print .cp-panel table{table-layout:fixed}
+  #print .cp-panel td{padding:.9mm 1.6mm;font-size:10pt}
+  #print .cp-panel th:first-child{width:17mm}
+  #print .cp-panel th{padding:.5mm 1.6mm}
+  #print .cp-panel tr{break-inside:avoid;page-break-inside:avoid}
+  #print .cp-rd{white-space:nowrap}
+  #print .cp-rd .cs-time{font-size:14pt;display:block;line-height:1}
+  #print .cp-rd small{font-size:7.5pt;color:#8a7896}
+  #print .cp-g{display:flex;align-items:center;gap:1.6mm}
+  #print .cp-right{flex:none;text-align:right}
+  #print .cp-right .cs-res{text-align:right;margin-top:.5mm}
+  #print .cp-g .cs-pill{font-size:7.5pt}
+  #print .cp-teams{flex:1;font-weight:800;line-height:1.15}
+  #print .cp-teams .ph{color:#8a7896;font-style:italic;font-weight:700}
+  #print .cp-g .cs-res b{font-size:14pt}
+  #print .cp-g .rbox{width:8mm;height:6mm}
+  #print .cp-free{text-align:center;color:#8a7896;font-style:italic}
+  #print .cp-brk td{text-align:center;background:#FFF1B8!important;border-bottom:.35mm dashed #CDB8DD;padding:.6mm}
+  #print .cp-brk span{font-family:'Bangers',cursive;font-weight:400;font-size:11pt;letter-spacing:.6pt;color:#5F227B}
+  #print .cp-qr{position:absolute;top:5mm;right:6mm;padding:1.2mm}
+  #print .cp-qr svg{width:24mm;height:24mm;display:block}
+  #print .cp-qr .cs-qrcap{font-size:8pt}
+  #print .cplan.dense .cp-panel td{padding:.6mm 1.4mm;font-size:9.6pt}
+  #print .cplan.xdense .cp-panel td{padding:.3mm 1.4mm;font-size:8.8pt}
+  #print .cplan.xdense .cs-logos{display:none}
+  #print .cplan.dense .cp-teams{line-height:1.08}
+  #print .cplan.dense .cp-rd .cs-time{font-size:12pt}
+  #print .cplan.dense .cp-g .rbox{height:5mm}
   #print .cs-qr{background:#fff;border:.7mm solid #1B1B2F;border-radius:4mm;padding:2mm;text-align:center;box-shadow:1.2mm 1.2mm 0 #1B1B2F;transform:rotate(1.5deg)}
   #print .cs-qrcap{font-family:'Bangers',cursive;font-size:10pt;letter-spacing:.5pt;color:#fff;background:#5F227B;border:.5mm solid #1B1B2F;padding:0 2mm;display:inline-block;transform:skew(-9deg);margin-bottom:1mm}
   #print .cs-qr svg{display:block;width:30mm;height:30mm}
@@ -1612,24 +1649,36 @@ function printTeams(which) {
 function printPlan() {
   if (!S.slots.length) { toast('Noch kein Spielplan.'); return; }
   const C = Math.max(1, ...S.games.map(g => g.court + 1));
+  const ko = S.slots.find(s => s.phase === 'ko'), dur = S.slots[0].dur;
   let rows = '';
   S.slots.forEach((s, i) => {
-    if (i > 0 && s.phase === 'ko' && S.slots[i - 1].phase === 'group' && +S.settings.midBreak > 0) rows += `<tr class="brk"><td colspan="${C + 2}">Pause ${S.settings.midBreak} min – danach Finalrunde</td></tr>`;
+    if (i > 0 && s.phase === 'ko' && S.slots[i - 1].phase === 'group') rows += `<tr class="cp-brk"><td colspan="${C + 1}"><span>${+S.settings.midBreak > 0 ? 'Pause ' + S.settings.midBreak + ' min · ' : ''}danach ${esc(koName())}</span></td></tr>`;
     let cells = '';
     for (let c = 0; c < C; c++) {
       const g = S.games.find(x => x.slot === i && x.court === c);
-      if (!g) { cells += '<td></td>'; continue; }
+      if (!g) { cells += '<td class="cp-free">frei</td>'; continue; }
       const h = side(S, g.home), a = side(S, g.away);
-      cells += `<td><b>${esc(h.name)}</b> – <b>${esc(a.name)}</b><small>${esc(g.label)}</small><span class="line">${isFin(g) ? g.sh + ' : ' + g.sa : '_____ : _____'}</span></td>`;
+      const res = isFin(g) ? `<b>${g.sh} : ${g.sa}</b>` : '<span class="rbox"></span><i>:</i><span class="rbox"></span>';
+      cells += `<td><div class="cp-g"><div class="cp-teams"><div class="${h.ph ? 'ph' : ''}">${esc(h.name)}</div><div class="${a.ph ? 'ph' : ''}">${esc(a.name)}</div></div>
+        <div class="cp-right"><span class="cs-pill ${g.phase === 'ko' ? 'ko' : 'grp-' + g.group}">${esc(g.label)}</span><div class="cs-res">${res}</div></div></div></td>`;
     }
-    rows += `<tr><td>${i + 1}</td><td>${hhmm(s.start)}</td>${cells}</tr>`;
+    rows += `<tr><td class="cp-rd"><span class="cs-time">${hhmm(s.start)}</span><small>Runde ${i + 1}</small></td>${cells}</tr>`;
   });
   const groups = groupsOf(S);
-  $('#print').innerHTML = `${(S.logos || []).length ? `<div class="plogos">${S.logos.map(l => `<img src="${l}" alt="">`).join('')}</div>` : ''}<h1>${esc(S.name)} – Spielplan</h1>
-    <div>Spieldauer ${S.slots[0].dur} min${S.slots.some(s => s.phase === 'ko') ? ' (Finalrunde ' + (S.slots.find(s => s.phase === 'ko').dur) + ' min)' : ''} · Wechselzeit ${S.settings.changeover} min · ${MODES[S.settings.mode].name}</div>
-    ${groups.length > 1 ? `<div class="groups">${groups.map(g => `<div><b>Gruppe ${g}:</b> ${groupIds(S, g).map(id => esc(teamName(S, id))).join(', ')}</div>`).join('')}</div>` : ''}
-    <table><thead><tr><th>Rd.</th><th>Zeit</th>${Array.from({ length: C }, (_, c) => `<th>${esc(courtName(c))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
-  setTimeout(() => window.print(), 50);
+  const logos = (S.logos || []).map(l => `<img src="${l}" alt="">`).join('');
+  const link = typeof liveLink === 'function' && S.live && S.live.enabled ? liveLink() : '';
+  const last = S.slots[S.slots.length - 1], endT = last ? hhmm(last.start + last.dur) : '';
+  $('#print').innerHTML = `<section class="csheet cplan${S.slots.length > 8 ? ' dense' : ''}${S.slots.length > 12 ? ' xdense' : ''}">
+    ${logos ? `<div class="cs-logos">${logos}</div>` : ''}
+    <div class="cs-kicker">GESAMTSPIELPLAN</div>
+    <div class="cs-team cp-title">${esc(S.name)}</div>
+    <div class="cs-sub">${hhmm(S.slots[0].start)} bis ca. ${endT} Uhr · Spieldauer ${dur} min${ko && ko.dur !== dur ? ' (' + koName() + ' ' + ko.dur + ' min)' : ''} · Wechsel ${S.settings.changeover} min · ${esc(MODES[S.settings.mode].name)}</div>
+    ${groups.length > 1 ? `<div class="cp-groups">${groups.map(g => `<div class="cp-grp"><span class="cs-pill grp-${g}">Gruppe ${g}</span> ${groupIds(S, g).map(id => esc(teamName(S, id))).join(' · ')}</div>`).join('')}</div>` : ''}
+    <div class="cs-panel cp-panel"><h2>Alle Spiele</h2>
+      <table><thead><tr><th>Zeit</th>${Array.from({ length: C }, (_, c) => `<th>${esc(courtName(c))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    ${link ? `<div class="cs-qr cp-qr"><div class="cs-qrcap">LIVE AUFS HANDY</div>${qrSvg(link, 3)}</div>` : ''}
+  </section>`;
+  printWithFonts();
 }
 
 /* ---- Zuschauer-Fenster öffnen ---- */
