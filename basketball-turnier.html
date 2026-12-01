@@ -646,7 +646,7 @@ function defaultState() {
     games: [], slots: [], current: 0, stale: false,
     clock: { phase: 'idle', remaining: 12 * 60000, endsAt: 0, musicFired: false },
     music: { source: 'spotify', playlist: '', offset: 60, stopAtEnd: true, horn: true, whistle: true, whistleResume: false, whistleType: 'clean', hornType: 'buzzer', hornVol: 0.7, localVol: 0.85, shuffle: true },
-    opts: { autoChangeover: true, autoNext: false },
+    opts: { autoChangeover: true },
     showRules: false,
     kg: kgDefaults(),
     live: liveDefaults(),
@@ -1292,9 +1292,8 @@ function tick() {
       save();
     }
   } else if (c.phase === 'changeover' && rem() <= 0) {
-    const auto = S.opts.autoNext;
+    // Kein automatischer Start: Jede Runde wird von Hand mit „Start“ angepfiffen
     nextRound();
-    if (auto) clockStart();
   }
   updateClockUI();
 }
@@ -1433,7 +1432,7 @@ function renderMusic() {
   $('#tab-music').innerHTML = `<div class="grid">
     <div class="card"><h2>Spieluhr</h2>
       <label class="chk"><input type="checkbox" id="o-co" data-opt="autoChangeover" ${o.autoChangeover ? 'checked' : ''}> Nach dem Schlusssignal automatisch die Wechselzeit (${S.settings.changeover} min) herunterzählen und danach zur nächsten Runde springen</label>
-      <label class="chk" style="margin-top:.5rem"><input type="checkbox" id="o-an" data-opt="autoNext" ${o.autoNext ? 'checked' : ''}> Nach der Wechselzeit die nächste Runde automatisch starten (mit Doppel-Piep)</label>
+      <p class="hint" style="margin-top:.5rem">Nach der Wechselzeit springt die App in die nächste Runde, die Uhr startet aber nie von selbst. Jede Runde wird mit „Start“ (oder Leertaste) angepfiffen.</p>
       <h3>Schlusssignal</h3>
       <label class="chk"><input type="checkbox" id="m-wh" data-mus="whistle" ${m.whistle ? 'checked' : ''}> Anpfiff (Schiedsrichterpfeife), wenn eine Runde gestartet wird</label>
       <label class="chk" style="margin-top:.3rem"><input type="checkbox" id="m-whr" data-mus="whistleResume" ${m.whistleResume ? 'checked' : ''}> Anpfiff auch beim Weiterlaufen nach einer Pause</label>
