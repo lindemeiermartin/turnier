@@ -789,13 +789,29 @@ function koGames(st) {
   return out;
 }
 
+// Feste Vorlage für 9 Teams in 4er- und 5er-Gruppe auf 2 Feldern: 8 volle Runden, nur 2 Doppelspiele (Minimum),
+// keins am Anfang. K = kleine Gruppe (4), G = große Gruppe (5), Zahlen = Position in der Gruppe.
+const T45 = [[['G',1,2],['G',4,5]], [['K',1,2],['K',3,4]], [['G',1,3],['G',2,4]], [['K',1,3],['K',2,4]],
+  [['G',1,4],['G',3,5]], [['K',1,4],['G',2,3]], [['K',2,3],['G',1,5]], [['G',2,5],['G',3,4]]];
+function is45(st) {
+  const set = st.settings, gs = groupsOf(st);
+  if (set.mode !== 'groups_cross' || +set.courts !== 2 || gs.length !== 2) return false;
+  const n = gs.map(g => groupIds(st, g).length).sort();
+  return n[0] === 4 && n[1] === 5;
+}
 function buildPlan(st) {
   const set = st.settings, courts = Math.max(1, Math.min(4, +set.courts || 2));
   const groups = groupsOf(st), single = groups.length === 1;
   const gp = {};
   groups.forEach(g => gp[g] = orderNoB2B(circlePairs(groupIds(st, g))).map(p => ({ h: p[0], a: p[1], group: g })));
   let groupSlots;
-  if (groups.length === 2 && courts === 2 && gp.A.length === gp.B.length && gp.A.length)
+  const t45 = is45(st);
+  if (t45) {
+    const big = groupIds(st, 'A').length === 5 ? 'A' : 'B', small = big === 'A' ? 'B' : 'A';
+    const ids = { G: groupIds(st, big), K: groupIds(st, small) }, grp = { G: big, K: small };
+    groupSlots = T45.map(sl => sl.map(([k, i, j]) => ({ h: ids[k][i - 1], a: ids[k][j - 1], group: grp[k] })));
+  }
+  else if (groups.length === 2 && courts === 2 && gp.A.length === gp.B.length && gp.A.length)
     groupSlots = gp.A.map((x, i) => [x, gp.B[i]]);   // Gruppe A auf Feld 1, Gruppe B auf Feld 2
   else groupSlots = greedySlots(interleave(groups.map(g => gp[g])), courts, set.mode === 'g3_place');
   const games = [], slots = [];
@@ -806,7 +822,11 @@ function buildPlan(st) {
   });
   const ko = koGames(st);
   let koSlots = [];
-  if (set.mode === 'g3_place') {
+  if (t45) {
+    // Platz 7 und 5 parallel, danach Platz 3 und Finale parallel (keine Lücke)
+    const by = pl => ko.find(g => g.place === pl);
+    koSlots = [[by(7), by(5)], [by(3), by(1)]].map(sl => sl.filter(Boolean));
+  } else if (set.mode === 'g3_place') {
     const key = r => r.group + r.rank;
     koSlots = greedySlots(ko.map(g => ({ h: key(g.home), a: key(g.away), g })), courts, true).map(sl => sl.map(x => x.g));
   } else ko.forEach(g => {
@@ -1297,6 +1317,7 @@ function renderSetup() {
   else if (S.teams.length < 2) warn = '<p class="bad">Mindestens 2 Mannschaften eintragen.</p>';
   else if (p.raw != null && p.raw < 4) warn = '<p class="bad">Der Zeitrahmen ist sehr knapp – unter 4 Minuten pro Spiel. Zeitrahmen verlängern oder anderen Modus wählen.</p>';
   else if (p.over) warn = `<p class="warn">Mit der gewählten Spieldauer endet das Turnier erst um ${hhmm(p.endT)} – nach dem geplanten Ende (${set.end}).</p>`;
+  if (is45(S)) warn += '<p class="hint">Vorlage für 9 Teams aktiv: 8 volle Runden Vorrunde, dann Platz 7 und 5, zum Schluss Platz 3 und Finale. Gruppe mit 5 Teams: 4 Spiele plus Platzierungsspiel, Gruppe mit 4 Teams: 3 plus Platzierungsspiel. Der Gruppenfünfte wird Neunter.</p>';
   $('#tab-setup').innerHTML = `<div class="grid">
     <div class="card"><h2>Mannschaften (${S.teams.length})</h2>
       ${teams}
@@ -1316,7 +1337,7 @@ function renderSetup() {
         <label class="chk full"><input type="checkbox" id="s-auto" data-set="autoDuration" ${set.autoDuration ? 'checked' : ''}> Spieldauer automatisch an den Zeitrahmen anpassen</label>
         <label>Spieldauer Gruppenphase (min)<input type="number" min="1" max="60" id="s-dg" data-set="durGroup" value="${p.dg}" ${set.autoDuration ? 'disabled' : ''}></label>
         <label>Spieldauer Finalrunde (min)<input type="number" min="1" max="60" id="s-dk" data-set="durKo" value="${p.dk}" ${set.autoDuration ? 'disabled' : ''}></label>
-        <label class="chk full"><input type="checkbox" id="s-fa" data-set="finalAlone" ${set.finalAlone ? 'checked' : ''}> Finale als einziges Spiel ansetzen (alle schauen zu)</label>
+        <label class="chk full"><input type="checkbox" id="s-fa" data-set="finalAlone" ${set.finalAlone ? 'checked' : ''}> Finale als einziges Spiel ansetzen (alle schauen zu)</label>${is45(S) ? '<p class="hint full">Bei 9 Teams in einer 4er- und einer 5er-Gruppe läuft das Finale parallel zum Spiel um Platz 3. So gibt es keine freie Runde.</p>' : ''}
       </div>
       <p class="hint">Gespielt wird mit durchlaufender Zeit. Parallele Spiele beginnen und enden gemeinsam.</p>
     </div>
