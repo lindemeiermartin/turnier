@@ -19,6 +19,10 @@ input[type=number]{width:4.5em}
 .btn:disabled{opacity:.45;cursor:default}
 .icon{border:0;background:none;cursor:pointer;color:var(--mut);padding:.2em .45em;border-radius:6px}
 .icon:hover{background:#f1f3f5;color:var(--bad)}
+.mv-btns{display:inline-flex;flex-direction:column;line-height:1}
+.icon.mvb{font-size:.78em;padding:.05em .45em}
+.icon.mvb:hover{color:var(--pri,#5b2a86)}
+.icon.mvb:disabled{opacity:.25;cursor:default;background:none}
 .link{border:0;background:none;color:var(--o);cursor:pointer;padding:0;text-decoration:underline;font-size:.9em}
 .hint{color:var(--mut);font-size:.88em;margin:.4em 0 0}
 .warn{color:var(--warn);font-weight:600}
@@ -1306,6 +1310,7 @@ function renderSetup() {
   const teams = S.teams.map((t, i) => `<div class="team-row"><span class="num">${i + 1}</span>
       <input id="tn-${t.id}" data-tname="${t.id}" value="${esc(t.name)}" maxlength="40">
       ${two ? `<select id="tg-${t.id}" data-tgroup="${t.id}" class="grp grp-${t.group}" title="Gruppe">${gl.map(g => `<option ${t.group === g ? 'selected' : ''}>${g}</option>`).join('')}</select>` : ''}
+      <span class="mv-btns"><button class="icon mvb" data-act="moveTeam" data-id="${t.id}" data-d="-1" title="In der Setzliste nach oben" ${i === 0 ? 'disabled' : ''}>▲</button><button class="icon mvb" data-act="moveTeam" data-id="${t.id}" data-d="1" title="In der Setzliste nach unten" ${i === S.teams.length - 1 ? 'disabled' : ''}>▼</button></span>
       <button class="icon" data-act="delTeam" data-id="${t.id}" title="Entfernen">✕</button></div>`).join('');
   const modes = Object.entries(MODES).map(([k, v]) => `<label class="mode ${set.mode === k ? 'on' : ''}"><input type="radio" name="mode" value="${k}" ${set.mode === k ? 'checked' : ''}><b>${v.name}</b><span>${v.desc}</span><em>${modeCount(k)}</em></label>`).join('');
   const p = preview();
@@ -1323,6 +1328,7 @@ function renderSetup() {
       ${teams}
       <div class="row"><button class="btn sm" data-act="addTeam">+ Mannschaft</button>
       ${two ? `<button class="btn sm" data-act="drawGroups">Gruppen auslosen</button><button class="btn sm" data-act="snakeGroups" title="Reihenfolge = Setzliste: 1→A, 2→B, 3→B, 4→A …">Gruppen nach Setzliste</button>` : ''}</div>
+      <p class="hint">Die Reihenfolge der Liste ist die Setzliste (1 = stärkstes Team). Mit ▲ ▼ verschieben${two ? ', danach „Gruppen nach Setzliste“ klicken' : ''}.</p>
       ${two ? `<p class="hint">${gl.map(g => `Gruppe ${g}: ${cnt[g] || 0}`).join(' · ')} Mannschaften. Namen kannst du jederzeit ändern – auch während des Turniers.</p>` : '<p class="hint">Namen kannst du jederzeit ändern – auch während des Turniers.</p>'}
     </div>
     <div class="card"><h2>Turniermodus</h2>${modes}</div>
@@ -1708,6 +1714,15 @@ function bindAdmin() {
         const small = gl.slice().sort((x, y) => S.teams.filter(t => t.group === x).length - S.teams.filter(t => t.group === y).length)[0];
         S.teams.push({ id: 't' + uid(), name: 'Team ' + (S.teams.length + 1), group: small });
         markStale(); save(); renderAll(); break;
+      }
+      case 'moveTeam': {
+        const i = S.teams.findIndex(t => t.id === b.dataset.id), j = i + (+b.dataset.d);
+        if (i < 0 || j < 0 || j >= S.teams.length) break;
+        [S.teams[i], S.teams[j]] = [S.teams[j], S.teams[i]];
+        save(); renderAll();
+        const nb = document.querySelector(`[data-act=moveTeam][data-id="${b.dataset.id}"][data-d="${b.dataset.d}"]`);
+        if (nb && !nb.disabled) nb.focus();
+        break;
       }
       case 'delTeam': S.teams = S.teams.filter(t => t.id !== b.dataset.id); markStale(); save(); renderAll(); break;
       case 'drawGroups': {
