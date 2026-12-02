@@ -263,6 +263,7 @@ body.display{background:radial-gradient(ellipse at top,#3a1550 0%,#1d0a29 55%,#1
 /* ---------- Spielbericht (Verwaltung) ---------- */
 .kgdot{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:#adb5bd;margin-right:.4em;vertical-align:middle}
 .kgdot.ok{background:#40c057}.kgdot.warn{background:#fab005}.kgdot.bad{background:#fa5252}
+.budget{font-size:.85rem;background:#f6f1fa;border:1px solid #e2d4ee;border-radius:8px;padding:.5rem .7rem;margin-top:.5rem;line-height:1.45}.budget:empty{display:none}.budget .bad{color:#c92a2a;font-weight:700}
 .cb-kg{font-size:.82rem;color:#d9cbe3;margin-top:.3rem}
 .kgp-list{display:flex;flex-direction:column;gap:.35rem;margin-top:.5rem}
 .kgp{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;background:#fff;color:#24182c;border-radius:8px;padding:.4rem .6rem;border-left:5px solid #b1b3b4;box-shadow:0 1px 4px rgba(0,0,0,.15)}
@@ -1865,6 +1866,7 @@ function bindAdmin() {
       const k = t.dataset.kg;
       S.kg[k] = t.type === 'checkbox' ? t.checked : t.value.trim();
       if (k === 'enabled' && t.checked && !S.kg.channel) S.kg.channel = newChannel();
+      if (k === 'iv') { S.kg.iv = +t.value; S.kg.live = S.kg.iv > 0; }
       save();
       if (k === 'enabled' || k === 'server') kgConnect();
       if (k === 'enabled') renderAll(); else renderKg();
@@ -2027,17 +2029,30 @@ function bindDisplay() {
    Kanal "<kanal>-s": Verwaltung → iPads (aktuelles Spiel je Feld, Uhr, Bestätigungen)
    Kanal "<kanal>-r": iPads → Verwaltung (Zwischenstände, Endergebnisse)
    ============================================================ */
-function kgDefaults() { return { enabled: false, channel: '', server: 'https://ntfy.sh', url: '', auto: false, live: true, seq: 0, handled: [], pending: [] }; }
+function kgDefaults() { return { enabled: false, channel: '', server: 'https://ntfy.sh', url: '', auto: false, live: true, iv: 300, token: '', acks: [], seq: 0, handled: [], pending: [] }; }
 function newChannel() {
   const a = 'abcdefghijkmnpqrstuvwxyz23456789'; let s = 'bbt';
   crypto.getRandomValues(new Uint8Array(20)).forEach(x => s += a[x % a.length]);
   return s;
 }
 const kgBase = srv => String(srv || 'https://ntfy.sh').trim().replace(/\/+$/, '');
-function relayPub(srv, topic, obj) {
-  return fetch(`${kgBase(srv)}/${topic}`, { method: 'POST', body: JSON.stringify(obj) })
-    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r; });
+// ntfy.sh erlaubt ohne Konto nur 250 Nachrichten pro Tag und Internetanschluss (gleitend über 24 h).
+// Jedes Gerät zählt deshalb mit, was es gesendet hat, und wartet nach einem Fehler länger, statt den Dienst zu bombardieren.
+const SENT_KEY = 'bbturnier-sent';
+function sentLog() { try { const t = Date.now() - 864e5; return (JSON.parse(localStorage.getItem(SENT_KEY)) || []).filter(x => x > t); } catch (e) { return []; } }
+function sentNote() { const a = sentLog(); a.push(Date.now()); try { localStorage.setItem(SENT_KEY, JSON.stringify(a.slice(-1500))); } catch (e) {} }
+const authQ = tok => tok ? '?auth=' + btoa('Bearer ' + tok).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_') : '';
+function relayPost(srv, topic, body, tok) {
+  return fetch(`${kgBase(srv)}/${topic}${authQ(tok)}`, { method: 'POST', body })
+    .then(r => {
+      if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; e.retry = +(r.headers.get('Retry-After') || 0); throw e; }
+      sentNote(); return r;
+    });
 }
+function relayPub(srv, topic, obj, tok) { return relayPost(srv, topic, JSON.stringify(obj), tok); }
+const relayErr = e => e && e.status === 429 ? 'Tageslimit des Nachrichtendienstes erreicht'
+  : e && e.status ? `Nachrichtendienst meldet Fehler ${e.status}` : 'Senden fehlgeschlagen (kein Internet oder Tageslimit erreicht)';
+const relayWait = e => e && e.status === 429 ? Math.max(180, e.retry || 0) * 1000 : e && e.status ? 60000 : 30000;
 function relaySub(srv, topic, onMsg, onStatus) {
   const seen = new Set();
   const es = new EventSource(`${kgBase(srv)}/${topic}/sse?since=all`);
@@ -2069,6 +2084,7 @@ function kgLink(f) {
   const b = kgUrlBase(); if (!b || !S.kg.channel) return '';
   let h = `#kg=${S.kg.channel}&f=${f}`;
   if (kgBase(S.kg.server) !== 'https://ntfy.sh') h += '&s=' + encodeURIComponent(kgBase(S.kg.server));
+  if (S.kg.token) h += '&t=' + encodeURIComponent(S.kg.token);
   return b + h;
 }
 function kgConnect() {
@@ -2090,26 +2106,27 @@ function kgPayload() {
     courts.push({ f, name: courtName(f), game });
   }
   return { t: 'state', name: S.name, round: S.current + 1, rounds: S.slots.length, start: s ? hhmm(s.start) : '', dur: s ? s.dur : 0,
-    courts, clock: { phase: c.phase, endsAt: c.endsAt, remaining: c.remaining } };
+    courts, clock: { phase: c.phase, endsAt: c.endsAt, remaining: c.remaining }, iv: S.kg.live ? (+S.kg.iv || 0) : 0, acks: (S.kg.acks || []).slice(-10) };
 }
 function kgPublish(force) {
   if (!S.kg || !S.kg.enabled || !S.kg.channel || !S.slots.length) return;
   KGA.force = KGA.force || !!force;
   clearTimeout(KGA.timer);
+  const blocked = Math.max(0, (KGA.blockedUntil || 0) - Date.now());
   KGA.timer = setTimeout(() => {
     const p = kgPayload(), key = JSON.stringify(p), f = KGA.force;
     KGA.force = false;
     if (!f && key === KGA.last) return;
     KGA.last = key; p.seq = ++S.kg.seq; p.sentAt = Date.now();
     try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {}
-    relayPub(S.kg.server, S.kg.channel + '-s', p)
-      .then(() => { KGA.err = false; kgStatusUI(); })
-      .catch(() => { KGA.last = ''; KGA.err = true; kgStatusUI(); setTimeout(() => kgPublish(), 8000); });
-  }, force ? 250 : 1200);
+    relayPub(S.kg.server, S.kg.channel + '-s', p, S.kg.token)
+      .then(() => { KGA.err = ''; KGA.blockedUntil = 0; KGA.lastSent = Date.now(); kgStatusUI(); })
+      .catch(e => { KGA.last = ''; KGA.err = relayErr(e); KGA.blockedUntil = Date.now() + relayWait(e); kgStatusUI(); kgPublish(); });
+  }, blocked || (force ? 250 : 1500));
 }
 function kgOnMsg(m) {
   KGA.lastMsg = Date.now();
-  if (m.t === 'hello') { kgPublish(true); return; }
+  if (m.t === 'hello') { if (Date.now() - (KGA.lastSent || 0) > 60000) kgPublish(true); return; }
   if (m.t !== 'report') return;
   const g = S.games.find(x => x.id === m.gid);
   if (!m.final) {   // Zwischenstand
@@ -2136,7 +2153,8 @@ function kgReject(rid) {
   S.kg.pending = S.kg.pending.filter(p => p.rid !== rid);
   save(); renderResults(); renderKg(); kgAck(rid, false, 'Die Turnierleitung hat das Ergebnis nicht übernommen. Bitte prüfen und erneut senden.');
 }
-function kgAck(rid, ok, msg) { relayPub(S.kg.server, S.kg.channel + '-s', { t: 'ack', rid, ok, msg: msg || '' }).catch(() => {}); }
+// Bestätigungen reisen im nächsten Stand mit (spart eine eigene Nachricht pro Ergebnis)
+function kgAck(rid, ok, msg) { S.kg.acks = (S.kg.acks || []).concat([[rid, ok ? 1 : 0, msg || '']]).slice(-10); save(); kgPublish(true); }
 function kgPendingHtml() {
   if (!S.kg || !S.kg.pending.length) return '';
   return `<div class="kgp-list">${S.kg.pending.map(p => {
@@ -2150,13 +2168,28 @@ function kgPendingHtml() {
 function kgStatusText() {
   if (!S.kg.enabled) return { cls: '', txt: 'aus' };
   if (!S.kg.channel) return { cls: 'bad', txt: 'kein Kanal' };
-  if (KGA.err) return { cls: 'bad', txt: 'Senden fehlgeschlagen – Internet prüfen' };
+  if (KGA.err) return { cls: 'bad', txt: KGA.err + ' – neuer Versuch um ' + new Date(KGA.blockedUntil || Date.now()).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' };
   return KGA.ok ? { cls: 'ok', txt: 'verbunden' } : { cls: 'warn', txt: 'verbindet …' };
+}
+// Schätzung: Wie viele Nachrichten braucht das Turnier? (ntfy.sh ohne Konto: 250 pro Tag und Internetanschluss)
+function kgEstimate() {
+  const R = S.slots.length, C = Math.max(1, +S.settings.courts || 1), dur = R ? S.slots.reduce((a, x) => a + (+x.dur || 0), 0) / R : 0;
+  const iv = S.kg.enabled && S.kg.live ? +S.kg.iv || 0 : 0, perGame = iv ? Math.floor(dur * 60 / iv) : 0;
+  const laptop = R * ((S.kg.enabled ? 5 : 0) + (S.live.enabled ? 5 + perGame : 0)), ipads = S.kg.enabled ? R * C * (1 + perGame) : 0;
+  return { laptop, ipads, total: laptop + ipads };
+}
+function kgBudgetHtml() {
+  if (!S.kg.enabled && !S.live.enabled) return '';
+  const e = kgEstimate(), n = sentLog().length, lim = S.kg.token ? 0 : 250;
+  return `<b>Nachrichten-Budget</b> · Dieses Gerät hat in den letzten 24 Stunden <b>${n}</b> Nachrichten gesendet${lim && n > 180 ? ' <span class="bad">(nah am Tageslimit!)</span>' : ''}.
+    Bedarf für das ganze Turnier: ca. <b>${e.total}</b> (Laptop ${e.laptop}, alle iPads zusammen ${e.ipads}).
+    ${lim ? `Grenze ohne Konto: 250 pro Tag <i>je Internetanschluss</i>, Tests am Vortag zählen mit. ${e.total > 180 ? '<b>Laptop und iPads über verschiedene Hotspots verbinden</b>, dann hat jeder Anschluss sein eigenes Kontingent.' : 'Das passt.'}` : 'Mit Konto-Token gelten die Grenzen deines ntfy-Kontos.'}`;
 }
 function kgStatusUI() {
   const st = kgStatusText();
   const a = $('#cbKg');
   if (a) a.innerHTML = S.kg.enabled ? `<span class="kgdot ${st.cls}"></span>Spielbericht: ${st.txt}` : '';
+  const bu = $('#kgBudget'); if (bu) bu.innerHTML = kgBudgetHtml();
   const b = $('#kgStatus');
   if (b) b.innerHTML = `<span class="kgdot ${st.cls}"></span>${st.txt}${KGA.lastMsg ? ` · letzte Meldung ${new Date(KGA.lastMsg).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : ''}`;
 }
@@ -2174,17 +2207,21 @@ function renderKg() {
       <div class="fields" style="margin-top:.8rem">
         <label class="full">Adresse der Kampfgericht-Seite (wo diese Datei im Internet liegt)<input id="kg-url" data-kg="url" placeholder="https://deinname.github.io/turnier/basketball-turnier.html" value="${esc(k.url)}"></label>
         <label class="chk full"><input type="checkbox" id="kg-auto" data-kg="auto" ${k.auto ? 'checked' : ''}> Gemeldete Endergebnisse automatisch übernehmen (sonst Freigabe per Klick)</label>
-        <label class="chk full"><input type="checkbox" id="kg-live" data-kg="live" ${k.live ? 'checked' : ''}> Zwischenstände live übernehmen (für den Zuschauer-Bildschirm)</label>
+        <label class="full">Zwischenstände vom iPad übertragen (für Zuschauer-Bildschirm und Handys)
+          <select id="kg-iv" data-kg="iv">${[[0, 'aus, nur Endergebnisse (spart am meisten)'], [300, 'alle 5 Minuten (empfohlen)'], [180, 'alle 3 Minuten']].map(([v, t]) => `<option value="${v}" ${(k.live ? +k.iv : 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       </div>
       <p class="hint" id="kgStatus"></p>
+      <div class="budget" id="kgBudget"></div>
       ${!base ? '<p class="warn">Für die QR-Codes fehlt noch die Adresse der Kampfgericht-Seite. Anleitung rechts.</p>' : ''}
       <details style="margin-top:.6rem"><summary class="hint" style="cursor:pointer">Erweitert</summary>
         <div class="fields" style="margin-top:.5rem">
           <label class="full">Übertragungs-Server<input id="kg-srv" data-kg="server" value="${esc(k.server)}"></label>
           <label class="full">Geheimer Kanal<input id="kg-ch" value="${esc(k.channel)}" readonly></label>
+          <label class="full">Zugangs-Token eines ntfy-Kontos (optional, für höhere Grenzen)<input id="kg-tok" data-kg="token" placeholder="tk_…" value="${esc(k.token || '')}"></label>
         </div>
         <div class="row"><button class="btn sm" data-act="kgNewChannel">Neuen Kanal erzeugen</button></div>
         <p class="hint">Ein neuer Kanal macht alle bisherigen QR-Codes ungültig. Sinnvoll vor jedem neuen Turniertag.</p>
+        <p class="hint">Token: Ohne Konto erlaubt ntfy.sh 250 Nachrichten pro Tag und Internetanschluss. Mit einem bezahlten Konto (ntfy.sh → Account → Access tokens) gelten die Grenzen des Kontos. Nach dem Eintragen die Kampfgericht-QR-Codes neu ausdrucken, denn der Token steckt in ihrem Link. Der Link für die Handys enthält ihn nicht.</p>
       </details>
     </div>
     <div class="card"><h2>QR-Codes für die Kampfgerichte</h2>
@@ -2230,16 +2267,17 @@ function kgSaveLocal() { try { localStorage.setItem(kgKey(), JSON.stringify(K.da
 const kgLocked = r => r && (r.status === 'sent' || r.status === 'ok');
 function kgInit() {
   const p = new URLSearchParams(location.hash.slice(1));
-  K.ch = p.get('kg') || ''; K.f = +(p.get('f') || 0); K.srv = p.get('s') || 'https://ntfy.sh';
+  K.ch = p.get('kg') || ''; K.f = +(p.get('f') || 0); K.srv = p.get('s') || 'https://ntfy.sh'; K.tok = p.get('t') || '';
   try { K.data = JSON.parse(localStorage.getItem(kgKey())); } catch (e) {}
   if (!K.data || !K.data.games) K.data = { games: {}, outbox: [] };
   document.body.className = 'kgbody';
   document.title = 'Kampfgericht ' + (K.f + 1);
   if (!K.ch) { $('#app').innerHTML = '<div class="kg-msg">Ungültiger Link – bitte den QR-Code erneut scannen.</div>'; return; }
-  K.es = relaySub(K.srv, K.ch + '-s', kgOnState, ok => {
-    K.ok = ok; kgRenderStatus();
-    if (ok && Date.now() - K.helloAt > 20000) { K.helloAt = Date.now(); relayPub(K.srv, K.ch + '-r', { t: 'hello', f: K.f }).catch(() => {}); }
-  });
+  K.es = relaySub(K.srv, K.ch + '-s', kgOnState, ok => { K.ok = ok; kgRenderStatus(); });
+  // Nur wenn nach dem Verbinden kein Stand im Zwischenspeicher lag, einmal „Hallo“ sagen (höchstens alle 5 Minuten)
+  setInterval(() => {
+    if (K.ok && !K.state && Date.now() - K.helloAt > 300000) { K.helloAt = Date.now(); relayPub(K.srv, K.ch + '-r', { t: 'hello', f: K.f }, K.tok).catch(() => {}); }
+  }, 15000);
   document.addEventListener('click', kgClick);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kgWake(); });
   setInterval(kgFlush, 5000);
@@ -2250,11 +2288,15 @@ function kgWake() { try { if ('wakeLock' in navigator && !K.wake) navigator.wake
 function kgOnState(m) {
   if (m.t === 'state') {
     if (!K.state || (m.sentAt || 0) >= (K.state.sentAt || 0)) { K.state = m; kgRender(); }
-  } else if (m.t === 'ack') {
-    let hit = false;
-    Object.values(K.data.games).forEach(r => { if (r.sent === m.rid) { r.status = m.ok ? 'ok' : 'rejected'; r.msg = m.msg || ''; hit = true; } });
-    if (hit) { kgSaveLocal(); kgRender(); }
-  }
+  } else if (m.t === 'ack') kgAcks([[m.rid, m.ok, m.msg]]);
+  if (m.t === 'state' && m.acks) kgAcks(m.acks);
+}
+function kgAcks(list) {
+  let hit = false;
+  list.forEach(([rid, ok, msg]) => Object.values(K.data.games).forEach(r => {
+    if (r.sent === rid && r.status === 'sent') { r.status = ok ? 'ok' : 'rejected'; r.msg = msg || ''; hit = true; }
+  }));
+  if (hit) { kgSaveLocal(); kgRender(); }
 }
 function kgAdd(k, n) {
   const g = kgGame(); if (!g) return;
@@ -2273,11 +2315,15 @@ function kgUndo() {
 }
 function kgLiveSoon(gid) {
   clearTimeout(K.liveT);
-  const wait = Math.max(1200, 40000 - (Date.now() - K.lastLive));
+  const iv = K.state && K.state.iv != null ? +K.state.iv : 300;   // Takt kommt von der Turnierleitung, 0 = nur Endergebnisse
+  if (!iv) return;
+  const wait = Math.max(1200, iv * 1000 - (Date.now() - K.lastLive), (K.blockedUntil || 0) - Date.now());
   K.liveT = setTimeout(() => {
     const r = K.data.games[gid]; if (!r || kgLocked(r)) return;
+    const v = gid + ':' + r.sh + ':' + r.sa; if (v === K.lastLiveV) return;
     K.lastLive = Date.now();
-    relayPub(K.srv, K.ch + '-r', { t: 'report', final: false, gid, sh: r.sh, sa: r.sa, f: K.f, ts: Date.now() }).catch(() => {});
+    relayPub(K.srv, K.ch + '-r', { t: 'report', final: false, gid, sh: r.sh, sa: r.sa, f: K.f, ts: Date.now() }, K.tok)
+      .then(() => { K.lastLiveV = v; }).catch(e => { K.blockedUntil = Date.now() + relayWait(e); });
   }, wait);
 }
 function kgSend(gid) {
@@ -2290,11 +2336,11 @@ function kgSend(gid) {
   kgSaveLocal(); kgRender(); kgFlush();
 }
 function kgFlush() {
-  if (K.flushing || !K.data.outbox || !K.data.outbox.length) return;
+  if (K.flushing || !K.data.outbox || !K.data.outbox.length || Date.now() < (K.blockedUntil || 0)) return;
   K.flushing = true;
-  relayPub(K.srv, K.ch + '-r', K.data.outbox[0])
-    .then(() => { K.data.outbox.shift(); kgSaveLocal(); K.flushing = false; kgRender(); kgFlush(); })
-    .catch(() => { K.flushing = false; kgRenderStatus(); });
+  relayPub(K.srv, K.ch + '-r', K.data.outbox[0], K.tok)
+    .then(() => { K.data.outbox.shift(); K.err = ''; K.blockedUntil = 0; kgSaveLocal(); K.flushing = false; kgRender(); kgFlush(); })
+    .catch(e => { K.flushing = false; K.err = relayErr(e); K.blockedUntil = Date.now() + Math.min(relayWait(e), 120000); kgRenderStatus(); });
 }
 function kgCorrect(gid) {
   const r = K.data.games[gid]; if (!r) return;
@@ -2321,12 +2367,12 @@ function kgTick() {
   el.textContent = fmtClock(r);
   el.className = 'kg-clock' + (c.phase === 'changeover' ? ' co' : c.phase === 'ended' ? ' ended' : (c.phase === 'running' && r <= 60000) ? ' last' : '');
   const l = $('#kgClockLab');
-  if (l) l.textContent = { idle: 'bereit', running: 'läuft', paused: 'angehalten', ended: 'Spielende', changeover: 'Wechsel' }[c.phase] || '';
+  if (l) l.textContent = c.phase === 'running' && r <= 0 ? 'Spielende' : ({ idle: 'bereit', running: 'läuft', paused: 'angehalten', ended: 'Spielende', changeover: 'Wechsel' }[c.phase] || '');
 }
 function kgRenderStatus() {
   const el = $('#kgConn'); if (!el) return;
   const q = (K.data.outbox || []).length;
-  el.innerHTML = `<span class="kgdot ${K.ok ? 'ok' : 'bad'}"></span>${K.ok ? 'verbunden' : 'keine Verbindung'}${q ? ` · ${q} Meldung${q > 1 ? 'en' : ''} wartet auf Versand` : ''}`;
+  el.innerHTML = `<span class="kgdot ${K.ok && !K.err ? 'ok' : 'bad'}"></span>${K.ok ? 'verbunden' : 'keine Verbindung'}${q ? ` · ${q} Meldung${q > 1 ? 'en' : ''} wartet auf Versand` : ''}${q && K.err ? ` · ${esc(K.err)}. Im Notfall den Endstand der Turnierleitung zurufen.` : ''}`;
 }
 function kgRender() {
   const app = $('#app'), st = K.state, g = kgGame();
@@ -2407,20 +2453,23 @@ function livePayload() {
     cu: S.current, ck: [S.clock.phase, S.clock.endsAt, S.clock.remaining], r: S.showRules ? 1 : 0, qb: S.live.beamer ? 1 : 0
   };
 }
-// Sendet höchstens alle 30 s, bei Rundenwechsel und Uhr-Start/-Stopp nach wenigen Sekunden (Anfragelimit von ntfy.sh)
+// Sparsam senden (ntfy.sh: 250 Nachrichten pro Tag): Rundenwechsel, Uhr-Start/-Stopp und Regelplakat nach wenigen Sekunden,
+// neue Endergebnisse gesammelt nach 45 s, Zwischenstände und alles andere nur im Takt der Zwischenstände (Standard 5 min).
+const liveCore = p => JSON.stringify([p.cu, p.ck[0] === 'ended' ? 'changeover' : p.ck[0], p.ck[0] === 'paused' ? p.ck[2] : p.ck[1], p.sl.length, p.r]);
+const liveDone = p => JSON.stringify(p.gm.map(g => g[7] ? [g[5], g[6], g[8]] : 0));
 function livePublish() {
   if (!S.live || !S.live.enabled || !S.live.priv || !S.slots.length) return;
   const p = livePayload(), key = JSON.stringify(p);
   if (key === LV.last) return;
-  const core = JSON.stringify([p.cu, p.ck[0], p.ck[1], p.sl.length, p.r]);
-  const urgent = core !== LV.lastCore;
-  const wait = Math.max(1200, LV.lastSent + (urgent ? 4000 : 30000) - Date.now());
-  if (LV.timer && !urgent) return;               // es ist schon ein Versand geplant, der den neuesten Stand nimmt
+  const iv = (S.kg.enabled && S.kg.live && +S.kg.iv) ? Math.max(180, +S.kg.iv) : 300;
+  const gap = liveCore(p) !== LV.lastCore ? 4000 : liveDone(p) !== LV.lastDone ? 45000 : iv * 1000;
+  const at = Math.max(Date.now() + 1200, (LV.lastSent || 0) + gap, LV.blockedUntil || 0);
+  if (LV.timer && LV.timerAt <= at) return;      // es ist schon ein früherer Versand geplant, der den neuesten Stand nimmt
   clearTimeout(LV.timer);
-  LV.timer = setTimeout(liveSend, wait);
+  LV.timerAt = at; LV.timer = setTimeout(liveSend, at - Date.now());
 }
 async function liveSend() {
-  LV.timer = null;
+  LV.timer = null; LV.timerAt = 0;
   try {
     const p = livePayload(), key = JSON.stringify(p);
     if (key === LV.last) return;
@@ -2431,12 +2480,12 @@ async function liveSend() {
     const body = b64u(new Uint8Array(sig)) + '.' + d;
     LV.size = body.length;
     if (body.length > 4000) { LV.err = 'Turnier zu groß für die Live-Seite'; liveStatusUI(); return; }
-    const r = await fetch(`${kgBase(S.kg.server)}/${S.live.channel}`, { method: 'POST', body });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    LV.last = key; LV.lastCore = JSON.stringify([p.cu, p.ck[0], p.ck[1], p.sl.length, p.r]); LV.lastSent = Date.now(); LV.err = '';
+    await relayPost(S.kg.server, S.live.channel, body, S.kg.token);
+    LV.last = key; LV.lastCore = liveCore(p); LV.lastDone = liveDone(p); LV.lastSent = Date.now(); LV.err = ''; LV.blockedUntil = 0;
   } catch (e) {
-    LV.err = 'Senden fehlgeschlagen – neuer Versuch in 30 s';
-    clearTimeout(LV.timer); LV.timer = setTimeout(liveSend, 30000);
+    const w = relayWait(e); LV.blockedUntil = Date.now() + w;
+    LV.err = relayErr(e) + ' – neuer Versuch um ' + new Date(LV.blockedUntil).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+    clearTimeout(LV.timer); LV.timerAt = LV.blockedUntil; LV.timer = setTimeout(liveSend, w);
   }
   liveStatusUI();
 }
@@ -2504,6 +2553,17 @@ async function remoteDisplayInit() {
   msg('Verbinde mit der Turnierleitung …');
   let last = 0, sig = '';
   const es = new EventSource(`${kgBase(srv)}/${ch}/sse?since=latest`);
+  // Kleiner Hinweis unten rechts, wenn die Verbindung länger weg ist (dann zeigt der Bildschirm den letzten Stand)
+  let downSince = 0;
+  es.onopen = () => { downSince = 0; };
+  es.onerror = () => { if (es.readyState !== 1 && !downSince) downSince = Date.now(); };
+  setInterval(() => {
+    let el = document.getElementById('rdConn');
+    if (!el) { el = document.createElement('div'); el.id = 'rdConn'; el.style.cssText = 'position:fixed;right:1vh;bottom:1vh;z-index:50;background:#fa5252;color:#fff;font:700 1.6vh system-ui,sans-serif;padding:.5vh 1.2vh;border-radius:1vh;display:none'; document.body.appendChild(el); }
+    const off = downSince && Date.now() - downSince > 20000;
+    el.style.display = off ? 'block' : 'none';
+    if (off) el.textContent = 'Keine Verbindung zur Turnierleitung' + (last ? ' · Stand ' + new Date(last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : '');
+  }, 3000);
   es.onmessage = async e => {
     let o; try { o = JSON.parse(e.data); } catch (x) { return; }
     if (o.event && o.event !== 'message') return;
